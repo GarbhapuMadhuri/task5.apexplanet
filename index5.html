@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>All-in-One: To-Do + Product Page (LocalStorage)</title>
+  <meta name="description" content="To-Do List & Product Page demo with localStorage, filters, sorting, and responsive design." />
+  <style>
+    /* Reset & base */
+    :root{
+      --bg:#f6f7fb; --card:#ffffff; --muted:#6b7280; --accent:#2563eb; --danger:#ef4444;
+      --radius:12px; --gap:12px; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%; margin:0; background:var(--bg); color:#0f172a; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale}
+    img{max-width:100%; display:block}
+
+    /* Layout */
+    .container{max-width:1200px; margin:28px auto; padding:20px}
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+    h1{font-size:1.3rem;margin:0}
+    nav{display:flex;gap:8px;flex-wrap:wrap}
+    button, .btn{background:var(--accent); color:#fff; border:0; padding:8px 12px; border-radius:8px; cursor:pointer}
+    .btn.ghost{background:transparent;color:var(--accent);border:1px solid rgba(37,99,235,.12)}
+    .grid{display:grid;grid-template-columns:1fr 420px; gap:18px}
+    @media (max-width:980px){ .grid{grid-template-columns:1fr} }
+
+    /* Cards */
+    .card{background:var(--card); border-radius:var(--radius); padding:16px; box-shadow: 0 6px 18px rgba(15,23,42,0.06)}
+    .section-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+    small.muted{color:var(--muted)}
+
+    /* To-Do list */
+    .todo-input{display:flex;gap:8px;margin-bottom:12px}
+    input[type="text"], select{flex:1;padding:10px;border-radius:8px;border:1px solid #e6edf3}
+    .task-list{display:flex;flex-direction:column;gap:8px;max-height:380px;overflow:auto;padding-right:6px}
+    .task{display:flex;align-items:center;justify-content:space-between;padding:10px;border-radius:8px;border:1px solid #eef2f6;background:#fbfdff}
+    .task .left{display:flex;gap:8px;align-items:center}
+    .task .title{font-weight:600}
+    .task .meta{font-size:0.8rem;color:var(--muted)}
+
+    /* Product list */
+    .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+    .products{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+    @media (max-width:640px){ .products{grid-template-columns:1fr} }
+    .product{padding:12px;border-radius:10px;border:1px solid #eef2f6;background:#fff;display:flex;gap:10px;align-items:center}
+    .price{font-weight:700}
+    .rating{background:#f1f5f9;padding:4px 6px;border-radius:6px;font-size:0.8rem}
+
+    /* Footer */
+    footer{margin-top:18px;text-align:center;color:var(--muted);font-size:0.9rem}
+
+    /* small utilities */
+    .row{display:flex;gap:8px;align-items:center}
+    .pill{padding:6px 8px;border-radius:999px;background:#eef2ff;color:var(--accent);font-weight:600}
+    .muted{color:var(--muted)}
+    .sr-only{position:absolute;left:-9999px}
+  </style>
+</head>
+<body>
+  <div class="container" role="main">
+    <header>
+      <div>
+        <h1>All-in-One Web App</h1>
+        <small class="muted">To-Do (localStorage) • Product Catalog (filters & sort) • Responsive</small>
+      </div>
+      <nav>
+        <button id="focusTodo" class="btn">Open To-Do</button>
+        <button id="focusProducts" class="btn ghost">Open Products</button>
+      </nav>
+    </header>
+
+    <div class="grid">
+      <!-- MAIN: To-Do & Products combined -->
+      <div>
+        <!-- To-Do / Notes -->
+        <section id="todoSection" class="card" aria-labelledby="todoHeader">
+          <div class="section-title">
+            <h2 id="todoHeader">To-Do & Notes</h2>
+            <div class="row">
+              <span class="pill" id="countTasks">0</span>
+              <small class="muted">saved in localStorage</small>
+            </div>
+          </div>
+
+          <div class="todo-input" role="form" aria-label="Add Task">
+            <input id="taskInput" type="text" placeholder="Add a task or note..." aria-label="Task or note text" />
+            <select id="priority">
+              <option value="normal">Normal</option>
+              <option value="high">High</option>
+              <option value="low">Low</option>
+            </select>
+            <button id="addTaskBtn" class="btn">Add</button>
+          </div>
+
+          <div style="display:flex;gap:8px;margin-bottom:8px;align-items:center">
+            <input id="todoSearch" type="text" placeholder="Search tasks..." style="padding:8px;border-radius:8px;border:1px solid #e6edf3;flex:1" />
+            <button id="clearAll" class="btn ghost" title="Clear all tasks">Clear All</button>
+          </div>
+
+          <div class="task-list" id="taskList" aria-live="polite"></div>
+        </section>
+
+        <!-- Product Catalog -->
+        <section id="productSection" class="card" aria-labelledby="productHeader" style="margin-top:18px">
+          <div class="section-title">
+            <h2 id="productHeader">Product Catalog</h2>
+            <small class="muted">Filter, sort & search</small>
+          </div>
+
+          <div class="controls" role="search" aria-label="Product controls">
+            <input id="productSearch" type="text" placeholder="Search products..." style="padding:8px;border-radius:8px;border:1px solid #e6edf3;flex:1" />
+
+            <select id="filterCategory">
+              <option value="all">All categories</option>
+            </select>
+
+            <select id="priceRange">
+              <option value="all">All prices</option>
+              <option value="0-25">₹0 - ₹25</option>
+              <option value="25-75">₹25 - ₹75</option>
+              <option value="75-9999">₹75+</option>
+            </select>
+
+            <select id="sortBy">
+              <option value="featured">Featured</option>
+              <option value="rating_desc">Rating ↑</option>
+              <option value="price_asc">Price ↓</option>
+              <option value="price_desc">Price ↑</option>
+              <option value="name_asc">Name A→Z</option>
+            </select>
+          </div>
+
+          <div id="productList" class="products" aria-live="polite"></div>
+        </section>
+      </div>
+
+      <!-- RIGHT: Summary / Project Info -->
+      <aside class="card">
+        <h3>Project Summary</h3>
+        <p class="muted">This single-file app demonstrates: local persistence with <code>localStorage</code>, dynamic UI updates, filters & sorting, responsive layout, and simple accessibility practices. Works on Chrome, Firefox, Safari and mobile browsers.</p>
+
+        <div style="margin-top:12px">
+          <strong>Performance tips used</strong>
+          <ul class="muted">
+            <li>Debounced search inputs</li>
+            <li>Minimal re-rendering (update lists efficiently)</li>
+            <li>Small, focused data structures</li>
+          </ul>
+        </div>
+
+        <div style="margin-top:12px">
+          <strong>How to test</strong>
+          <ol class="muted">
+            <li>Add tasks and reload — they persist.</li>
+            <li>Filter/sort products and use search.</li>
+            <li>Open in mobile/responsive breakpoint.</li>
+          </ol>
+        </div>
+      </aside>
+    </div>
+
+    <footer>
+      Built with HTML, CSS & JavaScript • LocalStorage demo • Compatible: Chrome / Firefox / Safari / Edge / Mobile
+    </footer>
+  </div>
+
+  <script>
+  /* ==========================
+     All-in-One App JS
+     - localStorage-backed To-Do
+     - Product catalog with filtering/sorting
+     - Small performance-safe utilities
+     ========================== */
+
+  // ---------- Utilities ----------
+  const qs = sel => document.querySelector(sel);
+  const qsa = sel => Array.from(document.querySelectorAll(sel));
+  const debounce = (fn, ms=250) => { let t; return (...a)=>{clearTimeout(t); t = setTimeout(()=>fn(...a), ms)} };
+
+  // Safe localStorage access wrapper
+  const storage = {
+    get(key, fallback) {
+      try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
+      catch(e){ return fallback; }
+    },
+    set(key, val){
+      try { localStorage.setItem(key, JSON.stringify(val)); } catch(e){ console.warn('Storage failed',e); }
+    }
+  };
+
+  // ---------- To-Do App ----------
+  const TODO_KEY = 'allinone_todos_v1';
+  let todos = storage.get(TODO_KEY, []); // array of {id,title,priority,done,created}
+
+  const taskListEl = qs('#taskList');
+  const taskInput = qs('#taskInput');
+  const priorityEl = qs('#priority');
+  const addTaskBtn = qs('#addTaskBtn');
+  const todoSearchEl = qs('#todoSearch');
+  const countTasksEl = qs('#countTasks');
+  const clearAllBtn = qs('#clearAll');
+
+  function saveTodos(){ storage.set(TODO_KEY, todos); renderTodos(); }
+
+  function createTask(title, priority='normal'){
+    return { id: Date.now().toString(36)+Math.random().toString(36).slice(2,6), title, priority, done:false, created: Date.now() }
+  }
+
+  function renderTodos(filterText=''){
+    // minimal re-render: empty and rebuild (fine for small lists)
+    taskListEl.innerHTML = '';
+    const filtered = todos.filter(t => t.title.toLowerCase().includes(filterText.toLowerCase()));
+    countTasksEl.textContent = filtered.length;
+    if(filtered.length === 0){
+      const empty = document.createElement('div');
+      empty.className = 'muted';
+      empty.textContent = 'No tasks — add one above.';
+      taskListEl.appendChild(empty);
+      return;
+    }
+    filtered.forEach(task => {
+      const item = document.createElement('div');
+      item.className = 'task';
+      item.setAttribute('data-id', task.id);
+
+      const left = document.createElement('div'); left.className='left';
+      const chk = document.createElement('input'); chk.type='checkbox'; chk.checked = task.done;
+      chk.addEventListener('change', e => {
+        task.done = chk.checked; saveTodos();
+      });
+      const title = document.createElement('div'); title.className='title';
+      title.textContent = task.title;
+      if(task.done) title.style.textDecoration = 'line-through';
+      const meta = document.createElement('div'); meta.className='meta';
+      meta.textContent = `${task.priority} • ${new Date(task.created).toLocaleString()}`;
+      left.appendChild(chk); left.appendChild(title); left.appendChild(meta);
+
+      const actions = document.createElement('div');
+      actions.className='row';
+      const edit = document.createElement('button'); edit.className='btn ghost'; edit.textContent='Edit';
+      edit.addEventListener('click', () => startEdit(task));
+      const del = document.createElement('button'); del.className='btn'; del.style.background='var(--danger)'; del.textContent='Delete';
+      del.addEventListener('click', () => {
+        if(confirm('Delete this task?')) { todos = todos.filter(t=>t.id!==task.id); saveTodos(); }
+      });
+      actions.appendChild(edit); actions.appendChild(del);
+
+      item.appendChild(left); item.appendChild(actions);
+      taskListEl.appendChild(item);
+    });
+  }
+
+  function startEdit(task){
+    const newText = prompt('Edit task', task.title);
+    if(newText === null) return;
+    task.title = newText.trim() || task.title;
+    saveTodos();
+  }
+
+  addTaskBtn.addEventListener('click', () => {
+    const val = taskInput.value.trim();
+    if(!val) return taskInput.focus();
+    todos.unshift(createTask(val, priorityEl.value));
+    taskInput.value=''; priorityEl.value='normal';
+    saveTodos();
+  });
+
+  taskInput.addEventListener('keypress', (e) => { if(e.key === 'Enter') addTaskBtn.click(); });
+  clearAllBtn.addEventListener('click', ()=>{ if(confirm('Clear all tasks?')) { todos=[]; saveTodos(); } });
+
+  todoSearchEl.addEventListener('input', debounce(e => renderTodos(e.target.value), 180));
+
+  // initial render
+  renderTodos();
+
+  // ---------- Product Catalog ----------
+  const PRODUCT_KEY = 'allinone_products_v1';
+  // sample product data (could be fetched in a real app)
+  const sampleProducts = [
+    {id:'p1', name:'Notebook', category:'Stationery', price:12, rating:4.2, img:'', desc:'Lined notebook, 80 pages'},
+    {id:'p2', name:'Cotton T-Shirt', category:'Apparel', price:499, rating:4.7, img:'', desc:'Classic cotton tee'},
+    {id:'p3', name:'Ceramic Mug', category:'Home', price:199, rating:4.4, img:'', desc:'350ml mug'},
+    {id:'p4', name:'Wireless Mouse', category:'Electronics', price:899, rating:4.1, img:'', desc:'Ergonomic mouse'},
+    {id:'p5', name:'Sticker Pack', category:'Stationery', price:49, rating:4.8, img:'', desc:'10 fun stickers'},
+    {id:'p6', name:'Noise-Canceling Earbuds', category:'Electronics', price:2499, rating:4.5, img:'', desc:'Portable earbuds'},
+    {id:'p7', name:'Denim Jacket', category:'Apparel', price:1499, rating:4.3, img:'', desc:'Slim fit jacket'},
+    {id:'p8', name:'Throw Pillow', category:'Home', price:799, rating:4.0, img:'', desc:'Soft decorative pillow'}
+  ];
+
+  // store products in memory (you could persist them if needed)
+  let products = storage.get(PRODUCT_KEY, sampleProducts);
+  // if nothing in storage, initialize
+  if(!storage.get(PRODUCT_KEY)) storage.set(PRODUCT_KEY, sampleProducts);
+
+  const productListEl = qs('#productList');
+  const productSearchEl = qs('#productSearch');
+  const filterCategoryEl = qs('#filterCategory');
+  const priceRangeEl = qs('#priceRange');
+  const sortByEl = qs('#sortBy');
+
+  function buildCategoryOptions(){
+    const cats = Array.from(new Set(products.map(p=>p.category))).sort();
+    filterCategoryEl.innerHTML = '<option value="all">All categories</option>' + cats.map(c => `<option value="${c}">${c}</option>`).join('');
+  }
+
+  function filterSortSearchProducts(){
+    const q = productSearchEl.value.trim().toLowerCase();
+    const cat = filterCategoryEl.value;
+    const priceRange = priceRangeEl.value;
+    const sort = sortByEl.value;
+
+    let out = products.slice();
+
+    // search
+    if(q) out = out.filter(p => (p.name + ' ' + p.desc + ' ' + p.category).toLowerCase().includes(q));
+
+    // category
+    if(cat !== 'all') out = out.filter(p => p.category === cat);
+
+    // price ranges
+    if(priceRange !== 'all'){
+      const [lo,hi] = priceRange.split('-').map(Number);
+      out = out.filter(p => p.price >= lo && (hi? p.price <= hi : true));
+    }
+
+    // sort
+    if(sort === 'rating_desc') out.sort((a,b)=>b.rating - a.rating);
+    else if(sort === 'price_asc') out.sort((a,b)=>a.price - b.price);
+    else if(sort === 'price_desc') out.sort((a,b)=>b.price - a.price);
+    else if(sort === 'name_asc') out.sort((a,b)=>a.name.localeCompare(b.name));
+    // featured = original order
+
+    renderProducts(out);
+  }
+
+  function renderProducts(list){
+    productListEl.innerHTML = '';
+    if(list.length===0){
+      const n = document.createElement('div'); n.className='muted'; n.textContent='No products match your search/filters.';
+      productListEl.appendChild(n); return;
+    }
+    list.forEach(p => {
+      const el = document.createElement('article'); el.className='product';
+      el.innerHTML = `
+        <div style="width:64px;height:64px;border-radius:8px;background:linear-gradient(135deg,#eef2ff,#fff);display:flex;align-items:center;justify-content:center;font-weight:700">
+          ${p.name.split(' ').map(s=>s[0]).slice(0,2).join('')}
+        </div>
+        <div style="flex:1">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div style="font-weight:700">${p.name}</div>
+            <div class="price">₹${p.price}</div>
+          </div>
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:6px">
+            <div class="muted" style="font-size:0.9rem">${p.category} • ${p.desc}</div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <div class="rating">${p.rating} ★</div>
+              <button class="btn" data-id="${p.id}">Add</button>
+            </div>
+          </div>
+        </div>
+      `;
+      productListEl.appendChild(el);
+    });
+
+    // attach add button handlers (deferred attach)
+    qsa('.product .btn').forEach(b => b.addEventListener('click', (e)=>{
+      const id = e.currentTarget.dataset.id;
+      const prod = products.find(x=>x.id===id);
+      if(prod) {
+        // quick UX: add as a todo note (demonstrates integration)
+        todos.unshift(createTask(`Buy: ${prod.name} (₹${prod.price})`, 'normal'));
+        saveTodos();
+        alert(`Added "${prod.name}" to your To-Do list.`);
+      }
+    }));
+  }
+
+  // initial setup
+  buildCategoryOptions();
+  filterSortSearchProducts();
+
+  // event bindings with debounce for searches
+  productSearchEl.addEventListener('input', debounce(filterSortSearchProducts, 220));
+  filterCategoryEl.addEventListener('change', filterSortSearchProducts);
+  priceRangeEl.addEventListener('change', filterSortSearchProducts);
+  sortByEl.addEventListener('change', filterSortSearchProducts);
+
+  // keyboard focus helpers
+  qs('#focusTodo').addEventListener('click', ()=>{ location.hash = '#todoSection'; taskInput.focus(); });
+  qs('#focusProducts').addEventListener('click', ()=>{ location.hash = '#productSection'; productSearchEl.focus(); });
+
+  // basic feature-detect & graceful degrade
+  (function featureCheck(){
+    try{
+      // ensure localStorage works
+      const t='__test_lsc__'; localStorage.setItem(t, t); localStorage.removeItem(t);
+    } catch(e){
+      alert('localStorage is unavailable — persistence disabled in this browser/private mode.');
+    }
+  })();
+
+  // Accessibility: reduce motion respect
+  if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    // avoid animations (we didn't add any heavy ones)
+  }
+
+  // Save on visibility change (helps mobile)
+  document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') saveTodos(); });
+
+  // quick save on unload (best-effort)
+  window.addEventListener('beforeunload', () => { saveTodos(); });
+
+  </script>
+</body>
+</html>
